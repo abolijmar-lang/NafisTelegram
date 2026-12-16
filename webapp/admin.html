@@ -1,0 +1,182 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل مدیریت گالری نفیس</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f1ed;font-family:Tahoma;color:#30241f}
+header{background:#38251f;color:white;text-align:center;padding:22px}
+main{max-width:850px;margin:auto;padding:16px}
+.card{background:white;padding:18px;border-radius:15px;margin:15px 0}
+input,textarea,button{width:100%;padding:13px;margin:7px 0;border:1px solid #ddd;border-radius:9px;font:inherit}
+button{background:#79513e;color:white;border:0;cursor:pointer}
+.item{border-bottom:1px solid #eee;padding:13px 0}
+.item img{width:90px;height:90px;object-fit:cover;border-radius:10px}
+.item button{width:auto;padding:8px 12px}
+#panel{display:none}
+.msg{color:#79513e;line-height:2}
+</style>
+</head>
+<body>
+<header>
+<h1>🌷 گالری نفیس</h1>
+<p>پنل مدیریت فروشگاه</p>
+</header>
+<main>
+
+<div class="card" id="login">
+<h2>🔐 ورود مدیر</h2>
+<input id="password" type="password" placeholder="رمز عبور مدیر">
+<button onclick="login()">ورود به پنل</button>
+<p class="msg" id="loginMsg"></p>
+</div>
+
+<div id="panel">
+<div class="card">
+<h2>📦 محصولات</h2>
+<div id="products">در حال دریافت...</div>
+</div>
+
+<div class="card">
+<h2>➕ افزودن محصول جدید</h2>
+<input id="name" placeholder="نام محصول">
+<input id="price" type="number" placeholder="قیمت به تومان">
+<input id="color" placeholder="رنگ‌ها، با کاما جدا کن">
+<input id="size" placeholder="سایزها، با کاما جدا کن">
+<textarea id="description" placeholder="توضیحات محصول"></textarea>
+<label>📸 انتخاب عکس محصول</label>
+<input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+<img id="preview" style="display:none;width:150px;height:150px;object-fit:cover;border-radius:12px">
+<button onclick="addProduct()">ثبت محصول</button>
+<p class="msg" id="addMsg"></p>
+</div>
+
+<div class="card">
+<h2>📋 سفارش‌ها</h2>
+<button onclick="loadOrders()">بروزرسانی سفارش‌ها</button>
+<div id="orders">برای دیدن سفارش‌ها دکمه را بزن.</div>
+</div>
+
+<button onclick="logout()">خروج از پنل</button>
+</div>
+</main>
+
+<script>
+async function api(url,options={}){
+const r=await fetch(url,{...options});
+let d={};
+try{d=await r.json()}catch(e){}
+if(!r.ok)throw new Error(d.error||"خطا در ارتباط با سرور");
+return d;
+}
+
+async function login(){
+const msg=document.getElementById("loginMsg");
+try{
+await api("/api/admin/login",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({password:document.getElementById("password").value})
+});
+document.getElementById("login").style.display="none";
+document.getElementById("panel").style.display="block";
+loadProducts();
+}catch(e){msg.textContent=e.message;}
+}
+
+async function loadProducts(){
+const box=document.getElementById("products");
+try{
+const items=await api("/api/admin/products");
+box.innerHTML="";
+if(!items.length){box.textContent="محصولی وجود ندارد.";return;}
+items.forEach(p=>{
+const div=document.createElement("div");
+div.className="item";
+const title=document.createElement("b");
+title.textContent=p.name+" | "+Number(p.price).toLocaleString("fa-IR")+" تومان";
+const del=document.createElement("button");
+del.textContent="حذف محصول";
+del.onclick=()=>deleteProduct(p.id);
+div.append(title,document.createElement("br"));
+if(p.photo){
+const img=document.createElement("img");
+img.src=p.photo.startsWith("local:")?"/uploads/"+p.photo.slice(6):"/api/photo/"+p.id;
+div.append(img,document.createElement("br"));
+}
+div.append(del);
+box.append(div);
+});
+}catch(e){box.textContent=e.message;}
+}
+
+document.getElementById("photo").addEventListener("change",function(){
+const file=this.files[0];
+const preview=document.getElementById("preview");
+if(!file){preview.style.display="none";return;}
+preview.src=URL.createObjectURL(file);
+preview.style.display="block";
+});
+
+async function addProduct(){
+const msg=document.getElementById("addMsg");
+const file=document.getElementById("photo").files[0];
+const form=new FormData();
+form.append("name",document.getElementById("name").value);
+form.append("price",document.getElementById("price").value);
+form.append("color",document.getElementById("color").value);
+form.append("size",document.getElementById("size").value);
+form.append("description",document.getElementById("description").value);
+if(file)form.append("photo",file);
+try{
+await api("/api/admin/product",{method:"POST",body:form});
+msg.textContent="محصول با موفقیت ثبت شد.";
+["name","price","color","size","description","photo"].forEach(id=>{
+document.getElementById(id).value="";
+});
+document.getElementById("preview").style.display="none";
+loadProducts();
+}catch(e){msg.textContent=e.message;}
+}
+
+async function deleteProduct(id){
+if(!confirm("این محصول حذف شود؟"))return;
+try{
+await api("/api/admin/product/"+id,{method:"DELETE"});
+loadProducts();
+}catch(e){alert(e.message);}
+}
+
+async function loadOrders(){
+const box=document.getElementById("orders");
+try{
+const items=await api("/api/admin/orders");
+box.innerHTML="";
+if(!items.length){box.textContent="هنوز سفارشی ثبت نشده.";return;}
+items.slice().reverse().forEach(o=>{
+const div=document.createElement("div");
+div.className="item";
+const title=document.createElement("b");
+title.textContent="سفارش شماره "+o.id+" | "+o.name;
+const info=document.createElement("p");
+info.textContent="تلفن: "+o.phone+" | مبلغ: "+Number(o.total).toLocaleString("fa-IR")+" تومان";
+const details=document.createElement("p");
+details.textContent=(o.items||[]).map(i=>i.name+" × "+i.qty+"، رنگ "+i.color+"، سایز "+i.size).join(" | ");
+div.append(title,info,details);
+box.append(div);
+});
+}catch(e){box.textContent=e.message;}
+}
+
+async function logout(){
+try{await api("/api/admin/logout",{method:"POST"});}catch(e){}
+document.getElementById("panel").style.display="none";
+document.getElementById("login").style.display="block";
+}
+</script>
+</body>
+</html>
+

@@ -1,0 +1,240 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>گالری نفیس</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f8f5f2;color:#29221f;font-family:Tahoma,Arial}
+header{background:#38251f;color:white;padding:24px 16px;text-align:center}
+header h1{margin:0 0 8px;font-size:27px}
+header p{margin:0;color:#eadbd2}
+main{max-width:950px;margin:auto;padding:18px}
+input,button{font:inherit}
+#search{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;margin-bottom:18px}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px}
+.card{background:white;border-radius:15px;overflow:hidden;box-shadow:0 3px 12px #0000000d}
+.card img{width:100%;height:190px;object-fit:cover;background:#eee}
+.info{padding:12px}
+.info h3{margin:0 0 10px;font-size:16px}
+.price{color:#8b563e;font-weight:bold}
+.info p{font-size:13px;color:#777}
+button{border:0;border-radius:9px;padding:11px;background:#79513e;color:white;cursor:pointer}
+button:disabled{opacity:.5}
+.info button{width:100%;margin-top:8px}
+section{background:white;padding:17px;border-radius:15px;margin-top:22px}
+h2{font-size:19px;margin-top:0}
+.cart-item{border-bottom:1px solid #eee;padding:12px 0}
+.cart-item button{padding:5px 10px;margin:3px}
+select{padding:9px;border:1px solid #ddd;border-radius:8px;margin:5px 0;width:100%}
+input.form{width:100%;padding:12px;border:1px solid #ddd;border-radius:9px;margin:7px 0}
+#checkout button{width:100%;margin-top:10px}
+#orderMessage{line-height:2;color:#79513e}
+footer{text-align:center;padding:25px;color:#888;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>🌷 گالری نفیس</h1>
+<p>زیبایی و شیک‌پوشی، انتخاب شماست</p>
+</header>
+
+<main>
+<input id="search" placeholder="🔍 جست‌وجوی محصولات..." oninput="renderProducts()">
+
+<h2>🛍 محصولات فروشگاه</h2>
+<div id="products" class="products">در حال دریافت محصولات...</div>
+
+<section>
+<h2>🛒 سبد خرید</h2>
+<div id="cart">سبد خرید شما خالی است.</div>
+<h3 id="total">مجموع: ۰ تومان</h3>
+</section>
+
+<section id="checkout">
+<h2>📦 ثبت سفارش</h2>
+<input class="form" id="customerName" placeholder="نام و نام خانوادگی">
+<input class="form" id="customerPhone" type="tel" placeholder="شماره تماس">
+<button id="submitButton" onclick="submitOrder()">ثبت نهایی سفارش</button>
+<p id="orderMessage"></p>
+</section>
+</main>
+
+<footer>گالری نفیس 🌷 | خرید آسان و مطمئن</footer>
+
+<script>
+let products=[];
+let cart=[];
+
+const money=n=>Number(n||0).toLocaleString("fa-IR");
+
+async function loadProducts(){
+try{
+const r=await fetch("/api/products");
+if(!r.ok)throw new Error();
+products=await r.json();
+renderProducts();
+}catch(e){
+document.getElementById("products").textContent="دریافت محصولات ناموفق بود.";
+}
+}
+
+function renderProducts(){
+const q=document.getElementById("search").value.trim().toLowerCase();
+const list=products.filter(p=>(p.name||"").toLowerCase().includes(q));
+const box=document.getElementById("products");
+box.innerHTML="";
+if(!list.length){
+box.textContent="محصولی پیدا نشد.";
+return;
+}
+list.forEach(p=>{
+const card=document.createElement("article");
+card.className="card";
+const img=document.createElement("img");
+img.src=p.photo||"";
+img.alt=p.name||"محصول";
+const info=document.createElement("div");
+info.className="info";
+info.innerHTML=`<h3>${escapeHTML(p.name)}</h3>
+<div class="price">${money(p.price)} تومان</div>
+<p>رنگ: ${escapeHTML(p.color||"")}</p>
+<p>سایز: ${escapeHTML(p.size||"")}</p>
+<p>${escapeHTML(p.description||"")}</p>`;
+const btn=document.createElement("button");
+btn.textContent="افزودن به سبد خرید";
+btn.onclick=()=>addToCart(p.id);
+info.appendChild(btn);
+card.append(img,info);
+box.appendChild(card);
+});
+}
+
+function escapeHTML(v){
+return String(v??"").replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+}
+
+function addToCart(id){
+const p=products.find(x=>String(x.id)===String(id));
+if(!p)return;
+const old=cart.find(x=>String(x.id)===String(id));
+if(old){old.qty++;}
+else{
+cart.push({
+id:p.id,name:p.name,price:Number(String(p.price).replace(/,/g,"")),
+color:(p.color||"").split(",")[0].trim(),
+size:(p.size||"").split(",")[0].trim(),
+qty:1
+});
+}
+renderCart();
+}
+
+function renderCart(){
+const box=document.getElementById("cart");
+box.innerHTML="";
+let total=0;
+if(!cart.length)box.textContent="سبد خرید شما خالی است.";
+cart.forEach((item,i)=>{
+const subtotal=item.price*item.qty;
+total+=subtotal;
+const div=document.createElement("div");
+div.className="cart-item";
+div.innerHTML=`<b>${escapeHTML(item.name)}</b><br>
+${money(item.price)} تومان
+<button onclick="changeQty(${i},-1)">−</button>
+${money(item.qty)}
+<button onclick="changeQty(${i},1)">+</button>
+<button onclick="removeItem(${i})">حذف</button>
+<br>جمع: ${money(subtotal)} تومان
+<br>`;
+const color=document.createElement("select");
+color.innerHTML=optionsHTML(findProduct(item.id)?.color);
+color.value=item.color;
+color.onchange=()=>item.color=color.value;
+const size=document.createElement("select");
+size.innerHTML=optionsHTML(findProduct(item.id)?.size);
+size.value=item.size;
+size.onchange=()=>item.size=size.value;
+div.append(color,size);
+box.appendChild(div);
+});
+document.getElementById("total").textContent="مجموع: "+money(total)+" تومان";
+}
+
+function findProduct(id){
+return products.find(p=>String(p.id)===String(id));
+}
+
+function optionsHTML(value){
+return String(value||"").split(",").map(x=>x.trim()).filter(Boolean)
+.map(x=>`<option value="${escapeHTML(x)}">${escapeHTML(x)}</option>`).join("");
+}
+
+function changeQty(i,n){
+cart[i].qty+=n;
+if(cart[i].qty<=0)cart.splice(i,1);
+renderCart();
+}
+
+function removeItem(i){
+cart.splice(i,1);
+renderCart();
+}
+
+async function submitOrder(){
+const name=document.getElementById("customerName").value.trim();
+const phone=document.getElementById("customerPhone").value.trim();
+const message=document.getElementById("orderMessage");
+const button=document.getElementById("submitButton");
+
+if(!name||!phone){
+message.textContent="لطفاً نام و شماره تماس را وارد کن.";
+return;
+}
+if(!cart.length){
+message.textContent="سبد خرید خالی است.";
+return;
+}
+
+button.disabled=true;
+message.textContent="در حال ثبت سفارش...";
+
+try{
+const response=await fetch("/api/order",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({
+name,phone,
+items:cart.map(x=>({
+id:x.id,color:x.color,size:x.size,qty:x.qty
+}))
+})
+});
+const result=await response.json();
+if(!response.ok&&response.status!==202){
+throw new Error(result.error||"ثبت سفارش ناموفق بود.");
+}
+message.textContent=(result.message||"سفارش ثبت شد.")+
+(result.order_id?" شماره سفارش: "+result.order_id:"");
+if(response.status===201){
+cart=[];
+renderCart();
+}
+}catch(e){
+message.textContent=e.message||"خطا در ارتباط با سرور.";
+}finally{
+button.disabled=false;
+}
+}
+
+loadProducts();
+renderCart();
+</script>
+</body>
+</html>
+

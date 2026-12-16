@@ -1,0 +1,10 @@
+.env
+store.json
+uploads/
+__pycache__/
+*.pyc
+*_backup*.py
+*_old.py
+bot_before_shop.py
+app_before_upload.py
+admin_backup.html
